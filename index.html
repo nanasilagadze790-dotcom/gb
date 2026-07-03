@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="ka">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#3a7d2c">
+<title>MiniCraft 3D</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden; position: fixed;
+    background: #000; touch-action: none; overscroll-behavior: none;
+    font-family: 'Trebuchet MS', 'Segoe UI', sans-serif;
+    -webkit-user-select: none; user-select: none;
+  }
+  #gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+  /* ---------- HUD ---------- */
+  #hud { display: none; }
+  #crosshair {
+    position: absolute; left: 50%; top: 50%; width: 22px; height: 22px;
+    transform: translate(-50%, -50%); pointer-events: none; opacity: 0.85;
+  }
+  #crosshair::before, #crosshair::after {
+    content: ''; position: absolute; background: #fff; mix-blend-mode: difference;
+  }
+  #crosshair::before { left: 50%; top: 0; width: 2px; height: 100%; transform: translateX(-50%); }
+  #crosshair::after { top: 50%; left: 0; height: 2px; width: 100%; transform: translateY(-50%); }
+
+  #coords {
+    position: absolute; top: calc(8px + env(safe-area-inset-top)); left: 12px;
+    color: #fff; font-size: 13px; text-shadow: 1px 1px 0 #0009; pointer-events: none;
+  }
+  #blockName {
+    position: absolute; bottom: 86px; left: 50%; transform: translateX(-50%);
+    color: #fff; font-size: 14px; font-weight: bold; text-shadow: 1px 1px 0 #000a;
+    pointer-events: none; white-space: nowrap;
+  }
+  #btnPause {
+    position: absolute; top: calc(6px + env(safe-area-inset-top)); right: 10px;
+    width: 42px; height: 42px; border-radius: 8px; border: 2px solid #0006;
+    background: #4448 ; color: #fff; font-size: 20px; line-height: 38px; text-align: center;
+    backdrop-filter: blur(2px);
+  }
+
+  /* hotbar */
+  #hotbar {
+    position: absolute; bottom: calc(10px + env(safe-area-inset-bottom));
+    left: 50%; transform: translateX(-50%);
+    display: flex; gap: 5px; padding: 5px;
+    background: #0005; border-radius: 10px; border: 2px solid #0007;
+    max-width: 96vw; overflow-x: auto;
+  }
+  .slot {
+    width: 52px; height: 52px; flex: 0 0 auto; border-radius: 7px;
+    border: 2px solid #999a; background: #2228;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .slot.sel { border-color: #fff; background: #555a; box-shadow: 0 0 8px #fff8; }
+  .slot.inv { color: #fff; font-size: 24px; font-weight: bold; }
+  .slot canvas { image-rendering: pixelated; }
+
+  /* joystick */
+  #joyBase {
+    display: none; position: absolute; width: 120px; height: 120px;
+    border-radius: 50%; background: #ffffff14; border: 2px solid #ffffff3d;
+    pointer-events: none; z-index: 5;
+  }
+  #joyKnob {
+    position: absolute; left: 50%; top: 50%; width: 54px; height: 54px;
+    margin: -27px 0 0 -27px; border-radius: 50%;
+    background: #ffffff3d; border: 2px solid #ffffff70;
+  }
+
+  /* action buttons */
+  #btnJump, #btnDown {
+    position: absolute; width: 72px; height: 72px; border-radius: 50%;
+    border: 3px solid #ffffff42; background: #ffffff1f; color: #fff;
+    font-size: 30px; display: flex; align-items: center; justify-content: center;
+    backdrop-filter: blur(2px);
+  }
+  #btnJump { right: 22px; bottom: calc(96px + env(safe-area-inset-bottom)); }
+  #btnJump.flyOn { border-color: #7fdc6c; color: #7fdc6c; }
+  #btnDown { display: none; right: 108px; bottom: calc(78px + env(safe-area-inset-bottom)); width: 60px; height: 60px; font-size: 24px; }
+
+  #waterOverlay {
+    display: none; position: absolute; inset: 0; pointer-events: none;
+    background: #1a4fa040;
+  }
+
+  /* ---------- overlays ---------- */
+  .overlay {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 14px; z-index: 20;
+    background: linear-gradient(#20301bee, #0d1409f5);
+    padding: 20px;
+  }
+  .overlay h1 {
+    color: #8fd672; font-size: clamp(34px, 8vw, 58px); letter-spacing: 2px;
+    text-shadow: 3px 3px 0 #143010, 6px 6px 0 #0007; margin-bottom: 6px;
+  }
+  .overlay h2 { color: #dfe9d8; font-size: 22px; text-shadow: 2px 2px 0 #0008; }
+  .subtitle { color: #b9cf9f; font-size: 14px; margin-top: -10px; margin-bottom: 8px; }
+  .mbtn {
+    min-width: 240px; padding: 13px 22px; font-size: 17px; font-weight: bold;
+    color: #fff; background: linear-gradient(#7b7b7b, #5a5a5a 40%, #4c4c4c);
+    border: 2px solid #222; border-radius: 6px;
+    box-shadow: inset 0 2px 0 #ffffff45, 0 3px 0 #222;
+    text-shadow: 1px 1px 0 #0009;
+  }
+  .mbtn:active { transform: translateY(2px); box-shadow: inset 0 2px 0 #ffffff45, 0 1px 0 #222; }
+  .mbtn.primary { background: linear-gradient(#6fbf51, #4e9636 40%, #3f7d2b); border-color: #1c3a12; box-shadow: inset 0 2px 0 #ffffff50, 0 3px 0 #1c3a12; }
+  #seedInput {
+    min-width: 240px; padding: 11px 14px; font-size: 16px; border-radius: 6px;
+    border: 2px solid #222; background: #1c241a; color: #cfe6bf; text-align: center;
+  }
+  .setRow {
+    display: flex; align-items: center; gap: 12px; color: #dfe9d8; font-size: 15px;
+    min-width: 260px; justify-content: space-between;
+  }
+  .setRow input[type=range] { width: 140px; }
+
+  /* loading */
+  #loading { display: none; }
+  #loadBarWrap {
+    width: min(340px, 80vw); height: 22px; border: 2px solid #222;
+    background: #1a2216; border-radius: 6px; overflow: hidden;
+  }
+  #loadBar { height: 100%; width: 0; background: linear-gradient(#8fd672, #4e9636); transition: width .15s; }
+  #loadText { color: #cfe6bf; font-size: 15px; }
+
+  /* palette */
+  #palette {
+    display: none; position: absolute; inset: 0; z-index: 15;
+    background: #000a; flex-direction: column; align-items: center; justify-content: center;
+  }
+  #paletteBox {
+    background: #26301f; border: 3px solid #0c130a; border-radius: 12px;
+    padding: 14px; max-width: 94vw; max-height: 80vh; display: flex; flex-direction: column; gap: 10px;
+  }
+  #paletteGrid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+    gap: 8px; overflow-y: auto; width: min(560px, 88vw); padding: 4px;
+  }
+  .palCell {
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+    background: #1a2315; border: 2px solid #0c130a; border-radius: 8px; padding: 8px 2px;
+  }
+  .palCell:active { background: #3a4a2e; }
+  .palCell span { color: #cfe6bf; font-size: 10px; text-align: center; line-height: 1.1; }
+  .palCell canvas { image-rendering: pixelated; }
+
+  #errBox {
+    display: none; position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 99;
+    background: #a02020ee; color: #fff; font-size: 12px; padding: 8px 10px;
+    border-radius: 8px; word-break: break-all;
+  }
+  .hint { color: #93a884; font-size: 12px; max-width: 320px; text-align: center; line-height: 1.5; }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<!-- HUD -->
+<div id="hud">
+  <div id="crosshair"></div>
+  <div id="coords"></div>
+  <div id="waterOverlay"></div>
+  <div id="joyBase"><div id="joyKnob"></div></div>
+  <button id="btnJump">⬆</button>
+  <button id="btnDown">⬇</button>
+  <div id="blockName"></div>
+  <div id="hotbar"></div>
+  <button id="btnPause">☰</button>
+</div>
+
+<!-- Block palette -->
+<div id="palette">
+  <div id="paletteBox">
+    <h2 style="color:#cfe6bf;text-align:center;font-size:18px">აირჩიე ბლოკი</h2>
+    <div id="paletteGrid"></div>
+    <button class="mbtn" id="paletteClose">დახურვა</button>
+  </div>
+</div>
+
+<!-- Start menu -->
+<div class="overlay" id="menuStart">
+  <h1>MINICRAFT 3D</h1>
+  <div class="subtitle">უსასრულო ვოქსელური სამყარო შენს ჯიბეში</div>
+  <button class="mbtn primary" id="btnContinue" style="display:none">▶ თამაშის გაგრძელება</button>
+  <input id="seedInput" placeholder="Seed (ნებაყოფლობითი)">
+  <button class="mbtn" id="btnNew">✦ ახალი სამყარო</button>
+  <div class="hint">
+    🕹 მარცხენა მხარე — სიარული · მარჯვენა — მიმოხედვა<br>
+    👆 სწრაფი შეხება — ბლოკის დადება · ⏳ დაჭერით — მოტეხვა<br>
+    ⬆⬆ ორმაგი ახტომა — ფრენის რეჟიმი
+  </div>
+</div>
+
+<!-- Pause menu -->
+<div class="overlay" id="menuPause" style="display:none">
+  <h2>პაუზა</h2>
+  <button class="mbtn primary" id="btnResume">▶ გაგრძელება</button>
+  <button class="mbtn" id="btnSave">შენახვა</button>
+  <div class="setRow"><span>ხედვის მანძილი</span><input type="range" id="rangeDist" min="2" max="5" step="1"><b id="distVal">3</b></div>
+  <div class="setRow"><span>მგრძნობელობა</span><input type="range" id="rangeSens" min="0.4" max="2" step="0.1"></div>
+  <div class="setRow"><span>ხმა</span><input type="checkbox" id="checkSound"></div>
+  <button class="mbtn" id="btnExit">⏏ მთავარ მენიუში</button>
+</div>
+
+<!-- Loading -->
+<div class="overlay" id="loading">
+  <h2>MINICRAFT 3D</h2>
+  <div id="loadBarWrap"><div id="loadBar"></div></div>
+  <div id="loadText">იტვირთება…</div>
+</div>
+
+<div id="errBox"></div>
+
+<script src="js/util.js"></script>
+<script src="js/textures.js"></script>
+<script src="js/world.js"></script>
+<script src="js/render.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>
